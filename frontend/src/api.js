@@ -71,8 +71,9 @@ export function obtenerFinca(id) {
   return request(`/fincas/${id}`);
 }
 
-export function crearFinca({ nombre, geometria, crs }) {
-  return request("/fincas", {
+export function crearFinca({ nombre, geometria, crs, background = false }) {
+  const query = background ? "?background=true" : "";
+  return request(`/fincas${query}`, {
     method: "POST",
     body: JSON.stringify({
       nombre,

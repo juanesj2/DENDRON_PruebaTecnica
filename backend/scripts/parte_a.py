@@ -56,7 +56,12 @@ def generar_resultados(
     client = catastro_client or CatastroClient()
 
     # 1 y 2. Finca «Los Pinarejos» (superficie y cruce con parcelas catastrales)
-    analisis = analizar_finca(LOS_PINAREJOS_WKT, LOS_PINAREJOS_CRS, catastro_client=client)
+    analisis = analizar_finca(
+        LOS_PINAREJOS_WKT,
+        LOS_PINAREJOS_CRS,
+        catastro_client=client,
+        include_red_natura=False,
+    )
     capa_catastro = analisis.capas[0]
     if capa_catastro.estado != "ok":
         raise RuntimeError(

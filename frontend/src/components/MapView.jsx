@@ -32,6 +32,7 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
   const mapRef = useRef(null);
   const fincaLayerRef = useRef(null);
   const parcelsLayerRef = useRef(null);
+  const redNaturaLayerRef = useRef(null);
   const parcelLayersByRefcat = useRef(new Map());
 
   // Inicializa el mapa Leaflet una sola vez
@@ -57,20 +58,30 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       }
     );
 
+    const redNaturaGroup = L.featureGroup();
+    const parcelsGroup = L.featureGroup().addTo(map);
+    const fincaGroup = L.featureGroup().addTo(map);
+
     satelliteLayer.addTo(map);
+    redNaturaGroup.addTo(map);
+
     L.control
       .layers(
         {
           "Vista satélite": satelliteLayer,
           "Mapa callejero (OSM)": osmLayer,
         },
-        null,
+        {
+          "Parcelas catastrales": parcelsGroup,
+          "Red Natura 2000 (MITECO)": redNaturaGroup,
+        },
         { position: "topright" }
       )
       .addTo(map);
 
-    fincaLayerRef.current = L.featureGroup().addTo(map);
-    parcelsLayerRef.current = L.featureGroup().addTo(map);
+    fincaLayerRef.current = fincaGroup;
+    parcelsLayerRef.current = parcelsGroup;
+    redNaturaLayerRef.current = redNaturaGroup;
     mapRef.current = map;
 
     return () => {
@@ -78,18 +89,21 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       mapRef.current = null;
       fincaLayerRef.current = null;
       parcelsLayerRef.current = null;
+      redNaturaLayerRef.current = null;
     };
   }, []);
 
-  // Dibuja la finca y las parcelas recortadas cuando cambia la finca seleccionada
+  // Dibuja la finca, las parcelas recortadas y los espacios Red Natura 2000
   useEffect(() => {
     const map = mapRef.current;
     const fincaGroup = fincaLayerRef.current;
     const parcelsGroup = parcelsLayerRef.current;
-    if (!map || !fincaGroup || !parcelsGroup) return;
+    const redNaturaGroup = redNaturaLayerRef.current;
+    if (!map || !fincaGroup || !parcelsGroup || !redNaturaGroup) return;
 
     fincaGroup.clearLayers();
     parcelsGroup.clearLayers();
+    redNaturaGroup.clearLayers();
     parcelLayersByRefcat.current.clear();
 
     if (!finca || !finca.geometria_geojson) {
@@ -97,7 +111,29 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       return;
     }
 
-    // 1. Parcelas recortadas (debajo del contorno exterior para que el borde de la finca destaque)
+    // 1. Espacios Red Natura 2000 recortados
+    (finca.red_natura_2000 || []).forEach((espacio) => {
+      if (!espacio.geometria_geojson) return;
+      const rnLayer = L.geoJSON(espacio.geometria_geojson, {
+        style: {
+          color: "#06b6d4",
+          weight: 2.2,
+          dashArray: "3 5",
+          fillColor: "#06b6d4",
+          fillOpacity: 0.14,
+        },
+      });
+      rnLayer.bindPopup(
+        `<div class="map-popup">
+          <strong>Red Natura 2000 · ${escapeHtml(espacio.codigo)}</strong>
+          <div>${escapeHtml(espacio.nombre)} (${escapeHtml(espacio.figura)})</div>
+          <div>Superficie afectada: <b>${espacio.ha_dentro.toFixed(4)} ha (${espacio.pct_finca.toFixed(2)} %)</b></div>
+        </div>`
+      );
+      rnLayer.addTo(redNaturaGroup);
+    });
+
+    // 2. Parcelas recortadas
     (finca.parcelas || []).forEach((parcela, index) => {
       if (!parcela.geometria_geojson) return;
       const color = getParcelColor(index);
@@ -106,7 +142,7 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
           color,
           weight: 1.5,
           fillColor: color,
-          fillOpacity: 0.32,
+          fillOpacity: 0.34,
         },
       });
 
@@ -127,7 +163,7 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       parcelLayersByRefcat.current.set(parcela.refcat, { layer, baseColor: color });
     });
 
-    // 2. Contorno de la finca (verde brillante para destacar bien sobre vista satélite)
+    // 3. Contorno de la finca (verde brillante para destacar bien sobre vista satélite)
     const fincaOutline = L.geoJSON(finca.geometria_geojson, {
       interactive: false,
       style: {
@@ -151,10 +187,10 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
     parcelLayersByRefcat.current.forEach(({ layer, baseColor }, refcat) => {
       const isSelected = refcat === selectedRefcat;
       layer.setStyle({
-        color: isSelected ? "#111827" : baseColor,
+        color: isSelected ? "#ffffff" : baseColor,
         weight: isSelected ? 3 : 1.5,
         fillColor: baseColor,
-        fillOpacity: isSelected ? 0.58 : 0.32,
+        fillOpacity: isSelected ? 0.62 : 0.34,
       });
       if (isSelected) {
         layer.bringToFront();
@@ -172,7 +208,11 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
         </span>
         <span className="legend-item">
           <span className="legend-swatch legend-parcel" />
-          Parcelas catastrales recortadas
+          Parcelas catastrales
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch legend-rn" />
+          Red Natura 2000
         </span>
       </div>
     </div>

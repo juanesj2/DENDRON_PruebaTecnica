@@ -352,6 +352,95 @@ body {
   background: rgba(15, 118, 110, 0.35);
 }
 
+.legend-rn {
+  border: 1.5px dashed #06b6d4;
+  background: rgba(6, 182, 212, 0.2);
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.checkbox-field input {
+  width: auto;
+  accent-color: var(--primary);
+}
+
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.status-pending {
+  background: var(--info-bg);
+  color: var(--info-text);
+  border: 1px solid var(--info-border);
+}
+
+.rn-section {
+  margin-bottom: 1rem;
+}
+
+.rn-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  color: #0e7490;
+}
+
+.rn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.rn-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  background: #ecfeff;
+  border: 1px solid #a5f3fc;
+  border-radius: 8px;
+}
+
+.rn-title {
+  display: block;
+  font-size: 0.88rem;
+  color: #164e63;
+}
+
+.rn-code {
+  color: #0e7490;
+  font-weight: 500;
+  margin-left: 0.25rem;
+}
+
+.rn-figura {
+  font-size: 0.8rem;
+  color: #155e75;
+}
+
+.rn-metrics {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+  color: #155e75;
+  white-space: nowrap;
+}
+
+.rn-metrics strong {
+  font-size: 0.92rem;
+  color: #164e63;
+}
+
 .map-popup {
   font-size: 0.84rem;
   line-height: 1.45;

@@ -14,6 +14,31 @@ from app.database import Base, get_db
 from app.main import create_app
 
 MOCK_CATASTRO_URL = "http://mock-catastro.test/INSPIRE/wfsCP.aspx"
+MOCK_RED_NATURA_URL = "http://mock-rn2000.test/geoserver/RN2000/ows"
+
+
+def build_red_natura_geojson(
+    sites: list[tuple[str, str, str, list[tuple[float, float]]]],
+) -> dict:
+    """Construye una FeatureCollection GeoJSON como la del WFS oficial del MITECO."""
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {
+                    "id_ref": codigo,
+                    "nombre": nombre,
+                    "desc_figura": figura,
+                },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[lon, lat] for lon, lat in ring]],
+                },
+            }
+            for codigo, nombre, figura, ring in sites
+        ],
+    }
 
 
 def build_catastro_gml(
@@ -79,8 +104,10 @@ def build_exception_report(message: str) -> str:
 
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
-    """Cliente de pruebas FastAPI con SQLite en memoria y URL de Catastro simulada."""
+    """Cliente de pruebas FastAPI con SQLite en memoria y servicios WFS simulados."""
     monkeypatch.setenv("CATASTRO_WFS_URL", MOCK_CATASTRO_URL)
+    monkeypatch.setenv("RED_NATURA_WFS_URL", MOCK_RED_NATURA_URL)
+    monkeypatch.setenv("RED_NATURA_ENABLED", "false")
 
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",

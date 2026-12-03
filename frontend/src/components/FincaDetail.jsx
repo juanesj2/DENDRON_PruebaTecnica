@@ -1,16 +1,25 @@
 const ESTADO_INFO = {
   ok: {
-    label: "Catastro consultado correctamente",
+    label: "OK",
     className: "status-ok",
   },
   vacio: {
-    label: "Sin parcelas en esta zona",
+    label: "Sin coincidencias",
     className: "status-warning",
   },
   fallida: {
-    label: "Error al consultar el Catastro",
+    label: "Error de consulta",
     className: "status-error",
   },
+  pendiente: {
+    label: "Analizando...",
+    className: "status-pending",
+  },
+};
+
+const CAPA_LABELS = {
+  catastro: "Catastro",
+  red_natura_2000: "Red Natura 2000",
 };
 
 export default function FincaDetail({ finca, selectedRefcat, onSelectRefcat, isLoading }) {
@@ -27,17 +36,19 @@ export default function FincaDetail({ finca, selectedRefcat, onSelectRefcat, isL
       <section className="card empty-detail">
         <h2>Selecciona o crea una finca</h2>
         <p className="muted-text">
-          Aquí verás la superficie calculada, el estado de la consulta al Catastro y el desglose
-          de cada parcela recortada sobre el mapa.
+          Aquí verás la superficie calculada, el estado de las consultas al Catastro y Red Natura
+          2000, y el desglose de cada parcela recortada sobre el mapa.
         </p>
       </section>
     );
   }
 
   const capaCatastro = (finca.capas || []).find((c) => c.capa === "catastro");
-  const estadoMeta = ESTADO_INFO[capaCatastro?.estado] || ESTADO_INFO.ok;
+  const capaRedNatura = (finca.capas || []).find((c) => c.capa === "red_natura_2000");
+  const espaciosRN = finca.red_natura_2000 || [];
   const sumaHa = (finca.parcelas || []).reduce((acc, p) => acc + p.ha_dentro, 0);
   const sumaPct = (finca.parcelas || []).reduce((acc, p) => acc + p.pct_finca, 0);
+  const hayPendiente = (finca.capas || []).some((c) => c.estado === "pendiente");
 
   return (
     <section className="card detail-card">
@@ -46,9 +57,17 @@ export default function FincaDetail({ finca, selectedRefcat, onSelectRefcat, isL
           <h2>{finca.nombre}</h2>
           <p className="detail-subtitle">Sistema de origen: {finca.crs_origen}</p>
         </div>
-        {capaCatastro && (
-          <span className={`status-pill ${estadoMeta.className}`}>{estadoMeta.label}</span>
-        )}
+        <div className="status-pills">
+          {(finca.capas || []).map((capa) => {
+            const meta = ESTADO_INFO[capa.estado] || ESTADO_INFO.ok;
+            const nombreCapa = CAPA_LABELS[capa.capa] || capa.capa;
+            return (
+              <span key={capa.capa} className={`status-pill ${meta.className}`}>
+                {nombreCapa}: {meta.label}
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       <div className="metrics-grid">
@@ -68,6 +87,16 @@ export default function FincaDetail({ finca, selectedRefcat, onSelectRefcat, isL
         </div>
       </div>
 
+      {hayPendiente && (
+        <div className="alert alert-info" role="status">
+          <strong>Análisis en curso en segundo plano</strong>
+          <p>
+            La finca ya está guardada con su superficie calculada. Estamos consultando el Catastro y
+            Red Natura 2000; la pantalla se actualizará automáticamente al terminar.
+          </p>
+        </div>
+      )}
+
       {capaCatastro?.estado === "fallida" && (
         <div className="alert alert-warning" role="status">
           <strong>La finca se ha guardado, pero no se pudo completar el cruce con el Catastro</strong>
@@ -83,6 +112,35 @@ export default function FincaDetail({ finca, selectedRefcat, onSelectRefcat, isL
         <div className="alert alert-info" role="status">
           <strong>No se han encontrado parcelas catastrales</strong>
           <p>{capaCatastro.motivo || "El Catastro no devuelve parcelas en la ubicación de esta finca."}</p>
+        </div>
+      )}
+
+      {espaciosRN.length > 0 && (
+        <div className="rn-section">
+          <h3>Espacios protegidos · Red Natura 2000 (MITECO)</h3>
+          <div className="rn-list">
+            {espaciosRN.map((espacio) => (
+              <div key={`${espacio.codigo}-${espacio.figura}`} className="rn-card">
+                <div>
+                  <strong className="rn-title">
+                    {espacio.nombre} <span className="mono rn-code">{espacio.codigo}</span>
+                  </strong>
+                  <span className="rn-figura">{espacio.figura}</span>
+                </div>
+                <div className="rn-metrics">
+                  <strong>{espacio.ha_dentro.toFixed(4)} ha</strong>
+                  <span>{espacio.pct_finca.toFixed(2)} % de la finca</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {capaRedNatura?.estado === "fallida" && (
+        <div className="alert alert-warning" role="status">
+          <strong>No se pudo consultar Red Natura 2000 (MITECO)</strong>
+          <p>{capaRedNatura.motivo}</p>
         </div>
       )}
 

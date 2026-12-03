@@ -31,13 +31,26 @@ class ParcelaOut(BaseModel):
     geometria_geojson: dict[str, Any]
 
 
+class EspacioRedNaturaOut(BaseModel):
+    """Espacio protegido Red Natura 2000 recortado contra la finca."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    codigo: str
+    nombre: str
+    figura: str
+    ha_dentro: float
+    pct_finca: float
+    geometria_geojson: dict[str, Any]
+
+
 class CapaOut(BaseModel):
     """Estado de una capa externa consultada para una finca."""
 
     model_config = ConfigDict(from_attributes=True)
 
     capa: str
-    estado: Literal["ok", "vacio", "fallida"]
+    estado: Literal["ok", "vacio", "fallida", "pendiente"]
     motivo: str | None = None
 
 
@@ -60,6 +73,7 @@ class FincaDetailOut(BaseModel):
     nombre: str
     superficie_ha: float
     parcelas: list[ParcelaOut]
+    red_natura_2000: list[EspacioRedNaturaOut]
     capas: list[CapaOut]
     crs_origen: str
     geometria_geojson: dict[str, Any]

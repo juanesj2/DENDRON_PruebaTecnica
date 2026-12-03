@@ -1,4 +1,4 @@
-"""Aplicación FastAPI para la gestión y análisis catastral de fincas forestales."""
+"""Aplicación FastAPI para la gestión y análisis catastral/ambiental de fincas forestales."""
 
 from __future__ import annotations
 
@@ -6,21 +6,93 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.config import get_settings
 from app.database import get_db, init_db
-from app.models import Finca, FincaCapa, FincaParcela
+from app.models import Finca, FincaCapa, FincaParcela, FincaRedNatura
 from app.schemas import FincaCreateRequest, FincaDetailOut, FincaListItem
-from app.services.analysis import analizar_finca
-from app.services.geo import GeoValidationError, geometry_to_geojson
+from app.services.analysis import FincaAnalisis, analizar_finca_validada
+from app.services.geo import (
+    GeoValidationError,
+    ValidatedGeometry,
+    geometry_to_geojson,
+    validate_and_prepare_finca,
+)
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+def _aplicar_resultado_analisis(finca: Finca, analisis: FincaAnalisis) -> None:
+    """Reemplaza parcelas, espacios Red Natura 2000 y estados de capas en una finca ORM."""
+    finca.parcelas = [
+        FincaParcela(
+            refcat=p.refcat,
+            ha_dentro=p.ha_dentro,
+            pct_finca=p.pct_finca,
+            pct_parcela=p.pct_parcela,
+            geometria_geojson=geometry_to_geojson(p.geometry_recortada_4258),
+        )
+        for p in analisis.parcelas
+    ]
+    finca.red_natura_2000 = [
+        FincaRedNatura(
+            codigo=rn.codigo,
+            nombre=rn.nombre,
+            figura=rn.figura,
+            ha_dentro=rn.ha_dentro,
+            pct_finca=rn.pct_finca,
+            geometria_geojson=geometry_to_geojson(rn.geometry_recortada_4258),
+        )
+        for rn in analisis.red_natura_2000
+    ]
+    finca.capas = [
+        FincaCapa(
+            capa=c.capa,
+            estado=c.estado,
+            motivo=c.motivo,
+        )
+        for c in analisis.capas
+    ]
+
+
+def _ejecutar_analisis_en_segundo_plano(
+    finca_id: int,
+    validated: ValidatedGeometry,
+    engine: Engine,
+) -> None:
+    """Ejecuta el cruce con Catastro y Red Natura 2000 sin bloquear la respuesta HTTP."""
+    analisis = analizar_finca_validada(validated)
+    session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with session_local() as db:
+        stmt = (
+            select(Finca)
+            .where(Finca.id == finca_id)
+            .options(
+                selectinload(Finca.parcelas),
+                selectinload(Finca.red_natura_2000),
+                selectinload(Finca.capas),
+            )
+        )
+        finca = db.scalar(stmt)
+        if finca is None:
+            return
+        _aplicar_resultado_analisis(finca, analisis)
+        db.commit()
 
 
 @asynccontextmanager
@@ -36,8 +108,8 @@ def create_app(*, init_database: bool = True) -> FastAPI:
 
     app = FastAPI(
         title="Dendron — Plataforma de gestión forestal",
-        version="0.1.0",
-        description="API para el alta de fincas forestales y su cruce con el Catastro INSPIRE.",
+        version="0.2.0",
+        description="API para el alta de fincas forestales, cruce catastral y Red Natura 2000.",
         lifespan=lifespan if init_database else None,
     )
 
@@ -88,8 +160,13 @@ def create_app(*, init_database: bool = True) -> FastAPI:
     def crear_finca(
         payload: FincaCreateRequest,
         db: DbSession,
+        background_tasks: BackgroundTasks,
+        background: bool = Query(
+            default=False,
+            description="Si es true, guarda la finca al instante y ejecuta el cruce en segundo plano.",
+        ),
     ) -> Finca:
-        """Valida una finca, calcula superficie y cruce catastral, y la guarda en PostgreSQL."""
+        """Valida una finca, calcula superficie y cruces (o los delega en segundo plano) y la guarda."""
         nombre = (payload.nombre or "").strip()
         if not nombre:
             raise HTTPException(
@@ -98,7 +175,7 @@ def create_app(*, init_database: bool = True) -> FastAPI:
             )
 
         try:
-            analisis = analizar_finca(payload.geometria, payload.crs)
+            validated = validate_and_prepare_finca(payload.geometria, payload.crs)
         except GeoValidationError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -110,28 +187,43 @@ def create_app(*, init_database: bool = True) -> FastAPI:
             nombre=nombre,
             crs_origen=payload.crs.strip(),
             geometria_wkt=payload.geometria.strip(),
-            geometria_geojson=geometry_to_geojson(analisis.geometry_4258),
-            superficie_ha=analisis.superficie_ha,
-            parcelas=[
-                FincaParcela(
-                    refcat=p.refcat,
-                    ha_dentro=p.ha_dentro,
-                    pct_finca=p.pct_finca,
-                    pct_parcela=p.pct_parcela,
-                    geometria_geojson=geometry_to_geojson(p.geometry_recortada_4258),
-                )
-                for p in analisis.parcelas
-            ],
-            capas=[
-                FincaCapa(
-                    capa=c.capa,
-                    estado=c.estado,
-                    motivo=c.motivo,
-                )
-                for c in analisis.capas
-            ],
+            geometria_geojson=geometry_to_geojson(validated.geometry_4258),
+            superficie_ha=round(validated.area_ha, 4),
         )
 
+        if background:
+            capas_pendientes = [
+                FincaCapa(
+                    capa="catastro",
+                    estado="pendiente",
+                    motivo="Analizando parcelas catastrales en segundo plano...",
+                )
+            ]
+            if get_settings().red_natura_enabled:
+                capas_pendientes.append(
+                    FincaCapa(
+                        capa="red_natura_2000",
+                        estado="pendiente",
+                        motivo="Consultando espacios Red Natura 2000 en segundo plano...",
+                    )
+                )
+            finca.capas = capas_pendientes
+            db.add(finca)
+            db.commit()
+            db.refresh(finca)
+
+            bind = db.get_bind()
+            assert isinstance(bind, Engine)
+            background_tasks.add_task(
+                _ejecutar_analisis_en_segundo_plano,
+                finca.id,
+                validated,
+                bind,
+            )
+            return finca
+
+        analisis = analizar_finca_validada(validated)
+        _aplicar_resultado_analisis(finca, analisis)
         db.add(finca)
         db.commit()
         db.refresh(finca)
@@ -159,7 +251,11 @@ def create_app(*, init_database: bool = True) -> FastAPI:
         stmt = (
             select(Finca)
             .where(Finca.id == finca_id)
-            .options(selectinload(Finca.parcelas), selectinload(Finca.capas))
+            .options(
+                selectinload(Finca.parcelas),
+                selectinload(Finca.red_natura_2000),
+                selectinload(Finca.capas),
+            )
         )
         finca = db.scalar(stmt)
         if finca is None:
@@ -175,7 +271,7 @@ def create_app(*, init_database: bool = True) -> FastAPI:
         tags=["fincas"],
     )
     def eliminar_finca(finca_id: int, db: DbSession) -> Response:
-        """Elimina una finca guardada junto con sus parcelas y capas asociadas."""
+        """Elimina una finca guardada junto con sus parcelas, espacios y capas asociadas."""
         finca = db.get(Finca, finca_id)
         if finca is None:
             raise HTTPException(

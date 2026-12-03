@@ -56,6 +56,25 @@ export default function App() {
     loadList(true);
   }, [loadList]);
 
+  // Si alguna capa está analizándose en segundo plano, refresca automáticamente hasta completar
+  const hasPendingLayer = (selectedFinca?.capas || []).some((c) => c.estado === "pendiente");
+  const selectedFincaId = selectedFinca?.id ?? null;
+
+  useEffect(() => {
+    if (!hasPendingLayer || !selectedFincaId) return undefined;
+
+    const timer = setInterval(async () => {
+      try {
+        const updated = await obtenerFinca(selectedFincaId);
+        setSelectedFinca(updated);
+      } catch {
+        // Silencioso durante el polling; si falla permanentemente el usuario puede recargar
+      }
+    }, 1200);
+
+    return () => clearInterval(timer);
+  }, [hasPendingLayer, selectedFincaId]);
+
   async function handleCreateFinca(payload) {
     setIsSubmitting(true);
     setFormError(null);

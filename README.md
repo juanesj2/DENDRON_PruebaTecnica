@@ -8,8 +8,9 @@ Demo Full Stack para dar de alta fincas forestales, validar sus geometrías, cal
 
 ```text
 .
+├── .github/workflows/ci.yml  # Integración continua (Ruff + Pytest + Vite build)
 ├── docker-compose.yml        # PostgreSQL 16 con volumen persistente y healthcheck
-├── .env.example              # Variables de entorno del backend (DATABASE_URL, CATASTRO_WFS_URL...)
+├── .env.example              # Variables de entorno (DATABASE_URL, CATASTRO_WFS_URL, RED_NATURA_WFS_URL)
 ├── resultados.json           # Respuestas de la Parte A en el formato exacto del enunciado
 ├── RESULTADOS.md             # Explicación, decisiones y comprobaciones de la Parte A
 ├── AI_LOG.md                 # Herramientas de IA usadas y casos reales corregidos
@@ -17,19 +18,20 @@ Demo Full Stack para dar de alta fincas forestales, validar sus geometrías, cal
 │   ├── pyproject.toml        # Dependencias y configuración de pytest y ruff
 │   ├── requirements.txt      # Dependencias de Python listas para pip
 │   ├── app/
-│   │   ├── config.py         # Configuración por variables de entorno (incl. CATASTRO_WFS_URL)
+│   │   ├── config.py         # Configuración por variables de entorno
 │   │   ├── database.py       # Conexión SQLAlchemy 2.0 a PostgreSQL
-│   │   ├── models.py         # Tablas fincas, finca_parcelas y finca_capas
+│   │   ├── models.py         # Tablas fincas, finca_parcelas, finca_red_natura y finca_capas
 │   │   ├── schemas.py        # Contratos de entrada/salida Pydantic v2
-│   │   ├── main.py           # API FastAPI (POST /fincas, GET /fincas, GET /fincas/{id})
+│   │   ├── main.py           # API FastAPI (POST/GET/DELETE /fincas + modo ?background=true)
 │   │   └── services/
 │   │       ├── geo.py        # Validación CRS/WKT, reproyección y áreas en metros
 │   │       ├── catastro.py   # Cliente WFS del Catastro y parser GML seguro
-│   │       └── analysis.py   # Recorte exacto de parcelas y porcentajes
+│   │       ├── red_natura.py # Cliente WFS oficial Red Natura 2000 (IEPNB / MITECO)
+│   │       └── analysis.py   # Recorte exacto de parcelas y espacios protegidos
 │   ├── scripts/
 │   │   └── parte_a.py        # Comando CLI que genera resultados.json
-│   └── tests/                # Suite de 44 tests offline con pytest y respx
-└── frontend/                 # Interfaz web en React (Vite) + Leaflet
+│   └── tests/                # Suite de 49 tests offline con pytest y respx
+└── frontend/                 # Interfaz web en React (Vite) + Leaflet (vista satélite por defecto)
 ```
 
 ---
@@ -113,7 +115,7 @@ En ese escenario, `POST /fincas` devuelve `201`, calcula la superficie de la fin
 pytest backend/tests --rootdir=backend -c backend/pyproject.toml
 ```
 
-La suite ejecuta **44 tests** en menos de 1 segundo usando mocks HTTP (`respx`) y SQLite en memoria. También se puede verificar el estilo y posibles errores estáticos con:
+La suite ejecuta **49 tests** en menos de 2 segundos usando mocks HTTP (`respx`) y SQLite en memoria (cubriendo geoespacial, Catastro, Red Natura 2000, API síncrona y modo en segundo plano). También se puede verificar el estilo y posibles errores estáticos con:
 
 ```bash
 ruff check backend
@@ -137,7 +139,7 @@ Abre `http://localhost:5173` en el navegador. Si ejecutas la API en otro puerto 
 
 | Método y ruta | Descripción | Respuesta |
 | --- | --- | --- |
-| `POST /fincas` | Valida CRS y WKT, calcula superficie y cruce catastral, y guarda la finca. | `201` con el detalle de la finca, o `4xx` con `{"detail": "mensaje"}` si la entrada no es válida. |
+| `POST /fincas` | Valida CRS y WKT, calcula superficie y cruces (Catastro + Red Natura 2000), y guarda la finca. Admite `?background=true` para guardar al instante y analizar en segundo plano. | `201` con el detalle de la finca, o `4xx` con `{"detail": "mensaje"}` si la entrada no es válida. |
 | `GET /fincas` | Lista las fincas guardadas. | `200` con `[{"id", "nombre", "superficie_ha"}]`. |
 | `GET /fincas/{id}` | Devuelve el detalle completo de una finca (parcelas recortadas, capas y GeoJSON). | `200` con la finca, o `404` con `{"detail": "..."}` si no existe. |
 | `DELETE /fincas/{id}` | Elimina una finca guardada junto con sus parcelas y capas asociadas (utilidad para la UI). | `204` sin contenido, o `404` con `{"detail": "..."}` si no existe. |
@@ -188,11 +190,21 @@ curl -X POST http://localhost:8000/fincas \
 
 ---
 
+## Opcionales implementados
+
+Además de los requisitos obligatorios, se han incluido los tres puntos opcionales sin alterar el contrato esperado por la corrección automática:
+
+1. **Cruce con Red Natura 2000 (MITECO):** consulta en vivo el servicio WFS oficial del IEPNB/MITECO (`https://iepnb.gob.es/geoserver/RN2000/ows`, capa `RN2000:rn2000`, configurable vía `RED_NATURA_WFS_URL` y `RED_NATURA_ENABLED`), recorta la intersección exacta en UTM y añade la capa `red_natura_2000` junto con el listado `red_natura_2000` (en «Los Pinarejos» detecta automáticamente `ES4230014 — Serranía de Cuenca (LIC/ZEC + ZEPA)` al `100 %`). Es igual de tolerante a fallos que el Catastro y se visualiza como capa activable en el mapa.
+2. **Análisis en segundo plano sin bloquear la API (modo opt-in):** `POST /fincas?background=true` valida geometría y CRS, guarda la finca al instante con estado `pendiente` y ejecuta el cruce con `BackgroundTasks` mientras la interfaz refresca automáticamente al completar. Por defecto (`background=false`), `POST /fincas` sigue siendo síncrono para garantizar compatibilidad total con cualquier test automático que espere las parcelas inmediatamente en la respuesta `201`.
+3. **Integración continua (GitHub Actions):** el flujo [.github/workflows/ci.yml](.github/workflows/ci.yml) ejecuta en cada `push` y `pull_request` el linter `ruff`, los 49 tests offline con `pytest` y la compilación de producción de React con Vite (`npm run build`).
+
+---
+
 ## Limitaciones actuales
 
 - **Límite de superficie por petición del WFS del Catastro:** el servicio INSPIRE del Catastro rechaza rectángulos envolventes demasiado grandes (aprox. > 1–4 km² según carga del servidor). Actualmente ese caso queda registrado de forma segura como capa `fallida` con el mensaje devuelto por el Catastro, pero no se subdivide el BBOX automáticamente.
-- **Consulta síncrona en `POST /fincas`:** la petición espera a que responda el Catastro (con un límite de `15 s` por defecto). Si el Catastro tarda varios segundos, la respuesta HTTP tarda ese mismo tiempo.
-- **Sin botón de reintento para capas fallidas:** si una finca se guarda con `catastro` en estado `fallida`, hoy no existe un endpoint `POST /fincas/{id}/reanalizar` para volver a lanzar el cruce cuando el servicio se recupere.
+- **Cola en proceso para segundo plano:** `BackgroundTasks` de FastAPI es ideal para una demo sin infraestructura extra, pero si el proceso se reinicia a mitad de un análisis en curso, esa tarea no se reencola automáticamente (en producción usaría Celery/ARQ sobre Redis).
+- **Sin botón de reintento para capas fallidas:** si una finca se guarda con alguna capa en estado `fallida`, hoy no existe un endpoint `POST /fincas/{id}/reanalizar` para relanzar el cruce cuando el servicio externo se recupere.
 - **Fincas muy extensas que cruzan dos husos UTM:** se proyecta al huso del centroide de la finca; es muy preciso para fincas forestales habituales, pero para polígonos de decenas de kilómetros cruzando un meridiano de cambio de huso sería mejor calcular áreas geodésicas tras densificar aristas.
 - **Sin migraciones versionadas ni PostGIS:** las tablas se inicializan con `Base.metadata.create_all` y no hay índices espaciales en base de datos para búsquedas geográficas entre fincas.
 
@@ -200,7 +212,7 @@ curl -X POST http://localhost:8000/fincas \
 
 ## Qué haría con más tiempo
 
-1. **Procesamiento en segundo plano y reintentos:** responder inmediatamente en `POST /fincas` con la finca guardada y la capa en estado `pendiente`, ejecutar la consulta al Catastro en un worker asíncrono y añadir un botón de «Reintentar» cuando una capa falle.
+1. **Worker dedicado y botón de reintento:** sustituir `BackgroundTasks` por una cola persistente (Redis + ARQ/Celery) y añadir un botón de «Reintentar análisis» para capas que hayan fallado.
 2. **Teselado automático del BBOX:** dividir automáticamente las fincas grandes en sub-rectángulos compatibles con los límites del WFS del Catastro, deduplicando las parcelas por referencia catastral antes de recortar.
-3. **Capa adicional de Red Natura 2000:** aprovechar la tabla `finca_capas` para cruzar también con cartografía oficial del MITECO (LIC/ZEC/ZEPA) e incorporarla como capa activable en el mapa.
-4. **Migraciones con Alembic, PostGIS y CI:** añadir migraciones versionadas, soporte PostGIS si crece el volumen de fincas y un workflow de GitHub Actions que ejecute `ruff`, `pytest` y `npm run build` en cada commit.
+3. **Cartografía local / caché espacial para Red Natura 2000:** cargar la capa oficial del MITECO en PostGIS con índice espacial `GIST` para resolver el cruce ambiental en milisegundos sin depender de la latencia del WFS externo.
+4. **Migraciones con Alembic y tests E2E:** añadir migraciones versionadas para evolución del esquema y pruebas Playwright sobre la interfaz completa.

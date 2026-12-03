@@ -31,6 +31,7 @@ export default function FincaForm({ onSubmit, isSubmitting, errorMessage, onClea
   const [crsSelect, setCrsSelect] = useState("EPSG:23030");
   const [customCrs, setCustomCrs] = useState("");
   const [geometria, setGeometria] = useState("");
+  const [background, setBackground] = useState(false);
   const [localError, setLocalError] = useState(null);
 
   const effectiveCrs = crsSelect === "__custom__" ? customCrs : crsSelect;
@@ -62,6 +63,7 @@ export default function FincaForm({ onSubmit, isSubmitting, errorMessage, onClea
       nombre: nombre.trim(),
       geometria: geometria.trim(),
       crs: effectiveCrs.trim() ? effectiveCrs.trim() : null,
+      background,
     });
 
     if (created) {
@@ -146,6 +148,16 @@ export default function FincaForm({ onSubmit, isSubmitting, errorMessage, onClea
             placeholder="POLYGON ((x1 y1, x2 y2, x3 y3, x1 y1))"
             disabled={isSubmitting}
           />
+        </label>
+
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={background}
+            onChange={(e) => setBackground(e.target.checked)}
+            disabled={isSubmitting}
+          />
+          <span>Analizar en segundo plano (guardar al instante sin bloquear)</span>
         </label>
 
         {visibleError && (

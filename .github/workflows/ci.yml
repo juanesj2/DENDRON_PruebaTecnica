@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (Ruff + Pytest offline)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Instalar dependencias de Python
+        run: pip install -r backend/requirements.txt
+
+      - name: Comprobar linter (Ruff)
+        run: ruff check backend
+
+      - name: Ejecutar suite de tests con mocks (Pytest)
+        run: pytest backend/tests --rootdir=backend -c backend/pyproject.toml
+
+  frontend:
+    name: Frontend (Build React + Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias de Node
+        working-directory: frontend
+        run: npm ci
+
+      - name: Compilar aplicación de producción
+        working-directory: frontend
+        run: npm run build

@@ -1,4 +1,4 @@
-"""Modelos relacionales de PostgreSQL para fincas, parcelas recortadas y estado de capas."""
+"""Modelos relacionales de PostgreSQL para fincas, parcelas, Red Natura 2000 y capas."""
 
 from __future__ import annotations
 
@@ -32,6 +32,11 @@ class Finca(Base):
         cascade="all, delete-orphan",
         order_by="desc(FincaParcela.ha_dentro)",
     )
+    red_natura_2000: Mapped[list[FincaRedNatura]] = relationship(
+        back_populates="finca",
+        cascade="all, delete-orphan",
+        order_by="desc(FincaRedNatura.ha_dentro)",
+    )
     capas: Mapped[list[FincaCapa]] = relationship(
         back_populates="finca",
         cascade="all, delete-orphan",
@@ -59,8 +64,29 @@ class FincaParcela(Base):
     finca: Mapped[Finca] = relationship(back_populates="parcelas")
 
 
+class FincaRedNatura(Base):
+    """Espacio protegido de la Red Natura 2000 recortado contra una finca."""
+
+    __tablename__ = "finca_red_natura"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    finca_id: Mapped[int] = mapped_column(
+        ForeignKey("fincas.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    codigo: Mapped[str] = mapped_column(String(64), nullable=False)
+    nombre: Mapped[str] = mapped_column(String(255), nullable=False)
+    figura: Mapped[str] = mapped_column(String(128), nullable=False)
+    ha_dentro: Mapped[float] = mapped_column(Float, nullable=False)
+    pct_finca: Mapped[float] = mapped_column(Float, nullable=False)
+    geometria_geojson: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+    finca: Mapped[Finca] = relationship(back_populates="red_natura_2000")
+
+
 class FincaCapa(Base):
-    """Resultado de consultar una capa externa (por ejemplo, catastro) para una finca."""
+    """Resultado de consultar una capa externa (catastro, red_natura_2000) para una finca."""
 
     __tablename__ = "finca_capas"
 

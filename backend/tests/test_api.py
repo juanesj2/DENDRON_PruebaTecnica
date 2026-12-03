@@ -285,3 +285,29 @@ def test_delete_nonexistent_finca_returns_404(client: TestClient) -> None:
     resp = client.delete("/fincas/9999")
     assert resp.status_code == 404
     assert isinstance(resp.json()["detail"], str)
+
+
+@respx.mock
+def test_post_finca_in_background_mode_completes_analysis(client: TestClient) -> None:
+    """POST /fincas?background=true devuelve estado pendiente y completa el cruce en segundo plano."""
+    ring = [(-2.1, 40.2), (-2.0, 40.2), (-2.0, 40.3), (-2.1, 40.3), (-2.1, 40.2)]
+    respx.get(MOCK_CATASTRO_URL).mock(
+        return_value=httpx.Response(200, text=build_catastro_gml([("16255A50900041", 50000.0, ring)]))
+    )
+
+    resp = client.post(
+        "/fincas?background=true",
+        json={"nombre": "Finca asíncrona", "geometria": LOS_PINAREJOS_WKT, "crs": "EPSG:23030"},
+    )
+    assert resp.status_code == 201
+    initial = resp.json()
+    assert initial["superficie_ha"] == pytest.approx(13.6, abs=0.001)
+    assert initial["capas"][0]["estado"] == "pendiente"
+
+    # En Starlette TestClient, las BackgroundTasks se ejecutan antes de devolver control al caller;
+    # al consultar GET /fincas/{id} ya debe reflejar el análisis completado.
+    final_resp = client.get(f"/fincas/{initial['id']}")
+    assert final_resp.status_code == 200
+    final_data = final_resp.json()
+    assert final_data["capas"][0]["estado"] == "ok"
+    assert len(final_data["parcelas"]) == 1
