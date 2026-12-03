@@ -19,6 +19,13 @@ const EJEMPLO_PINAREJOS = {
     "POLYGON ((577778.48 4455865.50, 578228.48 4455865.50, 578228.48 4456065.50, 578008.48 4456065.50, 578008.48 4456265.50, 577778.48 4456265.50, 577778.48 4455865.50))",
 };
 
+const EJEMPLO_TENERIFE = {
+  nombre: "Monte Tenerife (Red Natura)",
+  crs: "EPSG:4326",
+  geometria:
+    "POLYGON ((-16.398 28.444, -16.392 28.444, -16.392 28.448, -16.398 28.448, -16.398 28.444))",
+};
+
 const EJEMPLO_DUDOSA = {
   nombre: "Finca dudosa (prueba)",
   crs: "",
@@ -85,7 +92,16 @@ export default function FincaForm({ onSubmit, isSubmitting, errorMessage, onClea
             onClick={() => loadExample(EJEMPLO_PINAREJOS)}
             disabled={isSubmitting}
           >
-            Ejemplo: Los Pinarejos
+            Los Pinarejos
+          </button>
+          <span className="sep">·</span>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => loadExample(EJEMPLO_TENERIFE)}
+            disabled={isSubmitting}
+          >
+            Tenerife (RN2000)
           </button>
           <span className="sep">·</span>
           <button
@@ -94,7 +110,7 @@ export default function FincaForm({ onSubmit, isSubmitting, errorMessage, onClea
             onClick={() => loadExample(EJEMPLO_DUDOSA)}
             disabled={isSubmitting}
           >
-            Probar finca inválida
+            Finca inválida
           </button>
         </div>
       </div>
