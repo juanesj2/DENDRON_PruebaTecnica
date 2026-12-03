@@ -1,6 +1,7 @@
 """Configuración centralizada de la aplicación basada en variables de entorno."""
 
 from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Permite cargar el fichero .env desde la raíz del repositorio o desde backend/
