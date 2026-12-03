@@ -57,12 +57,12 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       }
     );
 
-    osmLayer.addTo(map);
+    satelliteLayer.addTo(map);
     L.control
       .layers(
         {
-          "Mapa callejero (OSM)": osmLayer,
           "Vista satélite": satelliteLayer,
+          "Mapa callejero (OSM)": osmLayer,
         },
         null,
         { position: "topright" }
@@ -127,15 +127,15 @@ export default function MapView({ finca, selectedRefcat, onSelectRefcat }) {
       parcelLayersByRefcat.current.set(parcela.refcat, { layer, baseColor: color });
     });
 
-    // 2. Contorno de la finca
+    // 2. Contorno de la finca (verde brillante para destacar bien sobre vista satélite)
     const fincaOutline = L.geoJSON(finca.geometria_geojson, {
       interactive: false,
       style: {
-        color: "#14532d",
+        color: "#4ade80",
         weight: 3.2,
         dashArray: "6 4",
         fillColor: "#16a34a",
-        fillOpacity: finca.parcelas?.length ? 0.04 : 0.2,
+        fillOpacity: finca.parcelas?.length ? 0.04 : 0.22,
       },
     });
     fincaOutline.addTo(fincaGroup);
