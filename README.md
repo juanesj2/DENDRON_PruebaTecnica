@@ -28,7 +28,7 @@ Demo Full Stack para dar de alta fincas forestales, validar sus geometrías, cal
 │   │       └── analysis.py   # Recorte exacto de parcelas y porcentajes
 │   ├── scripts/
 │   │   └── parte_a.py        # Comando CLI que genera resultados.json
-│   └── tests/                # Suite de 42 tests offline con pytest y respx
+│   └── tests/                # Suite de 44 tests offline con pytest y respx
 └── frontend/                 # Interfaz web en React (Vite) + Leaflet
 ```
 
@@ -113,7 +113,7 @@ En ese escenario, `POST /fincas` devuelve `201`, calcula la superficie de la fin
 pytest backend/tests --rootdir=backend -c backend/pyproject.toml
 ```
 
-La suite ejecuta **42 tests** en menos de 1 segundo usando mocks HTTP (`respx`) y SQLite en memoria. También se puede verificar el estilo y posibles errores estáticos con:
+La suite ejecuta **44 tests** en menos de 1 segundo usando mocks HTTP (`respx`) y SQLite en memoria. También se puede verificar el estilo y posibles errores estáticos con:
 
 ```bash
 ruff check backend
@@ -140,6 +140,7 @@ Abre `http://localhost:5173` en el navegador. Si ejecutas la API en otro puerto 
 | `POST /fincas` | Valida CRS y WKT, calcula superficie y cruce catastral, y guarda la finca. | `201` con el detalle de la finca, o `4xx` con `{"detail": "mensaje"}` si la entrada no es válida. |
 | `GET /fincas` | Lista las fincas guardadas. | `200` con `[{"id", "nombre", "superficie_ha"}]`. |
 | `GET /fincas/{id}` | Devuelve el detalle completo de una finca (parcelas recortadas, capas y GeoJSON). | `200` con la finca, o `404` con `{"detail": "..."}` si no existe. |
+| `DELETE /fincas/{id}` | Elimina una finca guardada junto con sus parcelas y capas asociadas (utilidad para la UI). | `204` sin contenido, o `404` con `{"detail": "..."}` si no existe. |
 
 Ejemplo de alta de «Los Pinarejos»:
 

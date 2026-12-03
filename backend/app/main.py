@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -168,6 +168,23 @@ def create_app(*, init_database: bool = True) -> FastAPI:
                 detail=f"No se encontró ninguna finca con el identificador {finca_id}.",
             )
         return finca
+
+    @app.delete(
+        "/fincas/{finca_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        tags=["fincas"],
+    )
+    def eliminar_finca(finca_id: int, db: DbSession) -> Response:
+        """Elimina una finca guardada junto con sus parcelas y capas asociadas."""
+        finca = db.get(Finca, finca_id)
+        if finca is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No se encontró ninguna finca con el identificador {finca_id}.",
+            )
+        db.delete(finca)
+        db.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return app
 

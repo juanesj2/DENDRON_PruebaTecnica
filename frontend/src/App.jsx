@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { crearFinca, listarFincas, obtenerFinca } from "./api";
+import { crearFinca, eliminarFinca, listarFincas, obtenerFinca } from "./api";
 import FincaDetail from "./components/FincaDetail";
 import FincaForm from "./components/FincaForm";
 import FincaList from "./components/FincaList";
@@ -13,6 +13,7 @@ export default function App() {
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
   const [listError, setListError] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -80,6 +81,29 @@ export default function App() {
     }
   }
 
+  async function handleDeleteFinca(finca) {
+    setDeletingId(finca.id);
+    setListError(null);
+    try {
+      await eliminarFinca(finca.id);
+      const remaining = fincas.filter((item) => item.id !== finca.id);
+      setFincas(remaining);
+
+      if (selectedFinca?.id === finca.id) {
+        setSelectedRefcat(null);
+        if (remaining.length > 0) {
+          await loadDetail(remaining[0].id);
+        } else {
+          setSelectedFinca(null);
+        }
+      }
+    } catch (err) {
+      setListError(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -103,7 +127,9 @@ export default function App() {
           <FincaList
             fincas={fincas}
             selectedId={selectedFinca?.id ?? null}
+            deletingId={deletingId}
             onSelect={loadDetail}
+            onDelete={handleDeleteFinca}
             isLoading={isLoadingList}
             errorMessage={listError}
           />

@@ -81,3 +81,9 @@ export function crearFinca({ nombre, geometria, crs }) {
     }),
   });
 }
+
+export function eliminarFinca(id) {
+  return request(`/fincas/${id}`, {
+    method: "DELETE",
+  });
+}

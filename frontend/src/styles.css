@@ -224,39 +224,81 @@ body {
   overflow-y: auto;
 }
 
+.finca-list-row {
+  display: flex;
+  align-items: stretch;
+  background: #f9fbf9;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.finca-list-row:hover {
+  border-color: #9ab5a3;
+}
+
+.finca-list-row.is-selected {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
 .finca-list-item {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.65rem 0.75rem;
-  background: #f9fbf9;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  padding: 0.62rem 0.7rem;
+  background: transparent;
+  border: none;
   cursor: pointer;
   text-align: left;
   color: var(--text);
 }
 
-.finca-list-item:hover {
-  border-color: #9ab5a3;
-}
-
-.finca-list-item.is-selected {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-}
-
 .finca-item-name {
   font-weight: 600;
   font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.finca-item-id {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .finca-item-area {
   font-size: 0.82rem;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.btn-delete {
+  width: 34px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.btn-delete:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .map-wrapper {

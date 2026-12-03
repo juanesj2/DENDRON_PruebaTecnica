@@ -1,4 +1,12 @@
-export default function FincaList({ fincas, selectedId, onSelect, isLoading, errorMessage }) {
+export default function FincaList({
+  fincas,
+  selectedId,
+  deletingId,
+  onSelect,
+  onDelete,
+  isLoading,
+  errorMessage,
+}) {
   return (
     <section className="card">
       <div className="card-header">
@@ -22,15 +30,30 @@ export default function FincaList({ fincas, selectedId, onSelect, isLoading, err
         <ul className="finca-list">
           {fincas.map((finca) => {
             const isSelected = finca.id === selectedId;
+            const isDeleting = finca.id === deletingId;
             return (
-              <li key={finca.id}>
+              <li key={finca.id} className={`finca-list-row ${isSelected ? "is-selected" : ""}`}>
                 <button
                   type="button"
-                  className={`finca-list-item ${isSelected ? "is-selected" : ""}`}
+                  className="finca-list-item"
                   onClick={() => onSelect(finca.id)}
+                  disabled={isDeleting}
                 >
-                  <span className="finca-item-name">{finca.nombre}</span>
+                  <span className="finca-item-name">
+                    {finca.nombre}
+                    <span className="finca-item-id">#{finca.id}</span>
+                  </span>
                   <span className="finca-item-area">{finca.superficie_ha.toFixed(4)} ha</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-delete"
+                  title={`Eliminar ${finca.nombre} (#${finca.id})`}
+                  aria-label={`Eliminar ${finca.nombre}`}
+                  onClick={() => onDelete(finca)}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? "…" : "×"}
                 </button>
               </li>
             );

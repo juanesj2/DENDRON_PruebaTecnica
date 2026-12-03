@@ -260,3 +260,28 @@ def test_get_nonexistent_finca_returns_404(client: TestClient) -> None:
     resp = client.get("/fincas/9999")
     assert resp.status_code == 404
     assert isinstance(resp.json()["detail"], str)
+
+
+@respx.mock
+def test_delete_finca_removes_record_and_returns_204(client: TestClient) -> None:
+    """DELETE /fincas/{id} borra la finca y devuelve 204; después GET devuelve 404."""
+    xml = build_exception_report("No records founded")
+    respx.get(MOCK_CATASTRO_URL).mock(return_value=httpx.Response(200, text=xml))
+
+    created = client.post(
+        "/fincas",
+        json={"nombre": "Finca temporal", "geometria": LOS_PINAREJOS_WKT, "crs": "EPSG:23030"},
+    )
+    assert created.status_code == 201
+    finca_id = created.json()["id"]
+
+    delete_resp = client.delete(f"/fincas/{finca_id}")
+    assert delete_resp.status_code == 204
+    assert client.get(f"/fincas/{finca_id}").status_code == 404
+    assert client.get("/fincas").json() == []
+
+
+def test_delete_nonexistent_finca_returns_404(client: TestClient) -> None:
+    resp = client.delete("/fincas/9999")
+    assert resp.status_code == 404
+    assert isinstance(resp.json()["detail"], str)
